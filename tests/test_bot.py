@@ -13,17 +13,17 @@ from bot import config as cfg  # noqa: E402
 from bot import dashboard, engine, strategy  # noqa: E402
 
 T0 = datetime(2024, 1, 1, tzinfo=timezone.utc)
-SPAN = timedelta(minutes=cfg.CANDLE_MINUTES)
 
 
-def make_candles(n, seed, sigma=0.01, trend=0.0):
+def make_candles(n, seed, sigma=0.01, trend=0.0, minutes=240):
     """기대 수익이 0인(trend=0) 랜덤 가격. 시가는 직전 종가와 같다."""
     rng = random.Random(seed)
+    span = timedelta(minutes=minutes)
     price, out = 100_000.0, []
     for i in range(n):
         o = price
         price = o * math.exp(rng.gauss(trend - sigma * sigma / 2, sigma))
-        out.append({"t": T0 + SPAN * i, "o": o, "h": max(o, price), "l": min(o, price), "c": price})
+        out.append({"t": T0 + span * i, "o": o, "h": max(o, price), "l": min(o, price), "c": price})
     return out
 
 
@@ -84,48 +84,82 @@ def test_random_signals_make_no_money():
 
 
 def _fake_fetch(series):
-    def fetch(market, unit, count, now_holder=None):
-        now = fetch.now
-        closed_n = int((now - T0) / SPAN)             # 확정된 봉 개수
-        closed = series[market][:closed_n]
-        cur = dict(series[market][closed_n])
+    """series[(종목, 봉 길이)] = 봉 목록. fetch.now 시점까지 확정된 봉과 막 시작된 봉을 돌려준다."""
+    def fetch(market, unit, count):
+        span = timedelta(minutes=unit)
+        closed_n = int((fetch.now - T0) / span)
+        closed = series[(market, unit)][:closed_n]
+        cur = dict(series[(market, unit)][closed_n])
         cur["c"] = cur["o"]                            # 봉이 막 시작된 시점: 현재가 = 시가
         return (closed + [cur])[-count:]
     return fetch
 
 
+def _series(trend, n4=700, base_seed=10):
+    out = {}
+    for b_i, bot in enumerate(cfg.BOTS):
+        n = n4 * 240 // bot["minutes"]
+        for m_i, m in enumerate(cfg.MARKETS):
+            out[(m, bot["minutes"])] = make_candles(n, seed=base_seed + 10 * b_i + m_i,
+                                                    trend=trend, minutes=bot["minutes"])
+    return out
+
+
 def test_paper_trading_matches_backtest(tmp_path):
-    series = {m: make_candles(700, seed=10 + i, trend=0.0002) for i, m in enumerate(cfg.MARKETS)}
+    series = _series(trend=0.0002)
     fetch = _fake_fetch(series)
     sent = []
-    start, steps = 300, 380
-    for k in range(steps):
-        fetch.now = T0 + SPAN * (start + k) + timedelta(minutes=7)
+    start_h, hours = 300 * 4, 380 * 4                  # 300번째 4시간봉부터 380개 구간을 매시간 실행
+    for k in range(hours):
+        fetch.now = T0 + timedelta(hours=start_h + k, minutes=7)
         run_bot.run(now=fetch.now, fetch=fetch, data_dir=str(tmp_path / "data"),
                     docs_dir=str(tmp_path / "docs"), send=sent.append)
 
-    trades = dashboard.read_csv(str(tmp_path / "data" / "trades.csv"))
     alloc = cfg.SEED_KRW / len(cfg.MARKETS)
-    for m in cfg.MARKETS:
-        bt = engine.backtest(series[m][:start + steps], ema_fn, alloc,
-                             cfg.FEE_RATE, cfg.SLIPPAGE_RATE, cfg.WINDOW, start=start)
-        paper_fills = [round(float(t["fill_price"]), 6) for t in trades if t["market"] == m]
-        bt_fills = [round(t["fill"], 6) for t in bt["trades"]]
-        assert paper_fills == bt_fills
-    assert len(trades) >= 4
-    assert any("가상 매수" in s for s in sent)
-    assert any("일일 요약" in s for s in sent)
+    total = 0
+    for bot in cfg.BOTS:
+        per = 240 // bot["minutes"]
+        trades = dashboard.read_csv(str(tmp_path / "data" / bot["id"] / "trades.csv"))
+        total += len(trades)
+        for m in cfg.MARKETS:
+            c = series[(m, bot["minutes"])][:(300 + 380) * per]
+            bt = engine.backtest(c, ema_fn, alloc, cfg.FEE_RATE, cfg.SLIPPAGE_RATE, cfg.WINDOW, start=300 * per)
+            paper_fills = [round(float(t["fill_price"]), 6) for t in trades if t["market"] == m]
+            assert paper_fills == [round(t["fill"], 6) for t in bt["trades"]]
+    assert total >= 8
+    assert any("가상 매수 · 4시간봉" in s for s in sent)
+    assert any("가상 매수 · 1시간봉" in s for s in sent)
+    summaries = [s for s in sent if "일일 요약" in s]
+    assert 60 <= len(summaries) <= 64                  # 하루에 한 번만
+    assert all("4시간봉 봇" in s and "1시간봉 봇" in s for s in summaries)
     assert os.path.exists(tmp_path / "docs" / "index.html")
 
 
 def test_same_candle_is_not_processed_twice(tmp_path):
-    series = {m: make_candles(400, seed=20 + i, trend=0.002) for i, m in enumerate(cfg.MARKETS)}
+    series = _series(trend=0.002, n4=400, base_seed=40)
     fetch = _fake_fetch(series)
-    fetch.now = T0 + SPAN * 300 + timedelta(minutes=7)
+    fetch.now = T0 + timedelta(hours=1200, minutes=7)
     kw = dict(fetch=fetch, data_dir=str(tmp_path / "d"), docs_dir=str(tmp_path / "o"), send=lambda s: None)
-    first = run_bot.run(now=fetch.now, **kw)
+    run_bot.run(now=fetch.now, **kw)
     fetch.now += timedelta(minutes=30)                 # 같은 봉 안에서 한 번 더 실행
     second = run_bot.run(now=fetch.now, **kw)
-    assert second["trades"] == []
-    assert len(dashboard.read_csv(str(tmp_path / "d" / "equity.csv"))) == 2
-    assert isinstance(first["trades"], list)
+    assert all(r["trades"] == [] for r in second)
+    for bot in cfg.BOTS:
+        assert len(dashboard.read_csv(str(tmp_path / "d" / bot["id"] / "equity.csv"))) == 2
+
+
+def test_old_single_bot_records_are_migrated(tmp_path):
+    d = tmp_path / "d"
+    d.mkdir()
+    series = _series(trend=0.0, n4=400, base_seed=70)
+    fetch = _fake_fetch(series)
+    fetch.now = T0 + timedelta(hours=1200, minutes=7)
+    kw = dict(fetch=fetch, docs_dir=str(tmp_path / "o"), send=lambda s: None)
+    run_bot.run(now=fetch.now, data_dir=str(d), **kw)
+    first = cfg.BOTS[0]["id"]
+    for name in ("state.json", "equity.csv"):          # 예전 배치로 되돌려 놓고
+        os.replace(d / first / name, d / name)
+    fetch.now += timedelta(hours=1)
+    run_bot.run(now=fetch.now, data_dir=str(d), **kw)
+    assert not (d / "state.json").exists()
+    assert len(dashboard.read_csv(str(d / first / "equity.csv"))) == 2   # 기존 기록에 이어서 쌓였다

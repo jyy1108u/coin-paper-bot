@@ -1,9 +1,14 @@
 """설정값. 전략 파라미터는 EMA_FAST, EMA_SLOW 두 개뿐이다."""
 
 MARKETS = ["KRW-BTC", "KRW-ETH"]
-CANDLE_MINUTES = 240          # 4시간봉
 
-SEED_KRW = 10_000             # 가상 시드. 종목 수만큼 똑같이 나눈다.
+# 같은 전략을 봉 길이만 바꿔서 나란히 돌린다. 기록은 data/<id>/ 아래에 따로 쌓인다.
+BOTS = [
+    {"id": "4h", "name": "4시간봉", "minutes": 240},
+    {"id": "1h", "name": "1시간봉", "minutes": 60},
+]
+
+SEED_KRW = 10_000             # 봇 하나당 가상 시드. 종목 수만큼 똑같이 나눈다.
 FEE_RATE = 0.0005             # 거래 수수료 0.05% 가정
 SLIPPAGE_RATE = 0.0005        # 체결가가 불리하게 밀리는 정도 0.05% 가정
 

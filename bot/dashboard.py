@@ -22,8 +22,8 @@ TEMPLATE = """<!doctype html>
 <meta name="robots" content="noindex">
 <title>가상 매매 봇 대시보드</title>
 <style>
-:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2333;--sub:#5a6478;--line:#e3e7f0;--bot:#2746a8;--hold:#c2334a;--up:#0a7a3d;--down:#c2334a}
-@media (prefers-color-scheme:dark){:root{--bg:#14161c;--card:#1e2129;--ink:#eef0f6;--sub:#a3abbd;--line:#30343f;--bot:#8fa8ff;--hold:#ff8b9c;--up:#5fd08f;--down:#ff8b9c}}
+:root{--bg:#f6f7fb;--card:#fff;--ink:#1c2333;--sub:#5a6478;--line:#e3e7f0;--c0:#2746a8;--c1:#a85a00;--c2:#0a7a3d;--hold:#8a93a6;--up:#0a7a3d;--down:#c2334a}
+@media (prefers-color-scheme:dark){:root{--bg:#14161c;--card:#1e2129;--ink:#eef0f6;--sub:#a3abbd;--line:#30343f;--c0:#8fa8ff;--c1:#ffc46b;--c2:#5fd08f;--hold:#a3abbd;--up:#5fd08f;--down:#ff8b9c}}
 *{box-sizing:border-box}
 body{margin:0;background:var(--bg);color:var(--ink);font-family:system-ui,-apple-system,"Noto Sans KR",sans-serif;line-height:1.5}
 main{max-width:860px;margin:0 auto;padding:20px 16px 48px;display:flex;flex-direction:column;gap:16px}
@@ -39,11 +39,11 @@ h2{font-size:15px;margin:0 0 10px}
 .wrap{overflow-x:auto}
 table{border-collapse:collapse;width:100%;font-size:13px;font-variant-numeric:tabular-nums}
 th,td{padding:8px 10px;border-bottom:1px solid var(--line);text-align:right;white-space:nowrap}
-th:first-child,td:first-child,th:nth-child(2),td:nth-child(2){text-align:left}
-#trades th:nth-child(3),#trades td:nth-child(3){text-align:left}
+th.l,td.l{text-align:left}
 th{color:var(--sub);font-weight:600}
-.legend{display:flex;gap:16px;font-size:13px;margin-bottom:8px}
+.legend{display:flex;flex-wrap:wrap;gap:6px 16px;font-size:13px;margin-bottom:8px}
 .dot{display:inline-block;width:10px;height:10px;border-radius:50%;margin-right:6px}
+.bot h2{display:flex;align-items:center;margin-bottom:10px}
 </style>
 </head>
 <body>
@@ -52,19 +52,19 @@ th{color:var(--sub);font-weight:600}
 <h1>가상 매매 봇</h1>
 <p class="note">가상 매매 기록입니다. 실제 주문은 나가지 않습니다. 마지막 갱신 <span id="updated"></span></p>
 </div>
-<div class="grid" id="cards"></div>
+<div id="bots" style="display:flex;flex-direction:column;gap:16px"></div>
 <div class="card">
 <h2>가상 잔고</h2>
-<div class="legend"><span><span class="dot" style="background:var(--bot)"></span>봇</span><span><span class="dot" style="background:var(--hold)"></span>그냥 들고 있었을 때</span></div>
-<div style="position:relative;height:260px"><canvas id="chart" role="img" aria-label="봇과 단순 보유의 가상 잔고 추이"></canvas></div>
+<div class="legend" id="legend"></div>
+<div style="position:relative;height:260px"><canvas id="chart" role="img" aria-label="봇별 가상 잔고와 단순 보유의 추이"></canvas></div>
 </div>
 <div class="card">
 <h2>지금 상태</h2>
-<div class="wrap"><table id="pos"><thead><tr><th>종목</th><th>상태</th><th>현재가</th></tr></thead><tbody></tbody></table></div>
+<div class="wrap"><table id="pos"><thead><tr><th class="l">봇</th><th class="l">종목</th><th class="l">상태</th><th>현재가</th></tr></thead><tbody></tbody></table></div>
 </div>
 <div class="card">
 <h2>매매 내역 (최근 30건)</h2>
-<div class="wrap"><table id="trades"><thead><tr><th>시각</th><th>종목</th><th>구분</th><th>체결가</th><th>손익</th></tr></thead><tbody></tbody></table></div>
+<div class="wrap"><table id="trades"><thead><tr><th class="l">시각</th><th class="l">봇</th><th class="l">종목</th><th class="l">구분</th><th>체결가</th><th>손익</th></tr></thead><tbody></tbody></table></div>
 <p class="note" id="empty"></p>
 </div>
 </main>
@@ -74,42 +74,61 @@ const D = __DATA__;
 const won = n => Math.round(n).toLocaleString("ko-KR") + "원";
 const pct = n => (n >= 0 ? "+" : "") + (n * 100).toFixed(2) + "%";
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
+const css = getComputedStyle(document.documentElement);
+const color = i => css.getPropertyValue("--c" + (i % 3)).trim();
 document.getElementById("updated").textContent = D.updated;
-const cards = [
-  ["봇 가상 잔고", won(D.equity), pct(D.ret), D.ret],
-  ["그냥 들고 있었다면", won(D.bench), pct(D.bench_ret), D.bench_ret],
-  ["최대 낙폭", (D.mdd * 100).toFixed(2) + "%", "가장 많이 빠졌던 폭", null],
-  ["매매 횟수", D.trade_count + "회", D.round_trips ? "수익으로 끝난 매매 " + D.wins + " / " + D.round_trips : "아직 청산 없음", null],
-];
-const box = document.getElementById("cards");
-for (const [k, v, s, sign] of cards) {
-  const c = el("div", "card");
-  c.append(el("div", "k", k), el("div", "v", v), el("div", "s" + (sign === null ? "" : sign >= 0 ? " up" : " down"), s));
-  box.append(c);
-}
+
+const bots = document.getElementById("bots");
+D.bots.forEach((b, i) => {
+  const sec = el("section", "bot");
+  const h = el("h2");
+  const dot = el("span", "dot"); dot.style.background = color(i);
+  h.append(dot, document.createTextNode(b.name + " 봇"));
+  const grid = el("div", "grid");
+  const cards = [
+    ["가상 잔고", won(b.equity), pct(b.ret), b.ret],
+    ["그냥 들고 있었다면", won(b.bench), pct(b.bench_ret), b.bench_ret],
+    ["최대 낙폭", (b.mdd * 100).toFixed(2) + "%", "가장 많이 빠졌던 폭", null],
+    ["매매 횟수", b.trade_count + "회", b.round_trips ? "수익으로 끝난 매매 " + b.wins + " / " + b.round_trips : "아직 청산 없음", null],
+  ];
+  for (const [k, v, s, sign] of cards) {
+    const c = el("div", "card");
+    c.append(el("div", "k", k), el("div", "v", v), el("div", "s" + (sign === null ? "" : sign >= 0 ? " up" : " down"), s));
+    grid.append(c);
+  }
+  sec.append(h, grid);
+  bots.append(sec);
+});
+
 const pb = document.querySelector("#pos tbody");
-for (const p of D.positions) {
+for (const b of D.bots) for (const p of b.positions) {
   const tr = el("tr");
-  tr.append(el("td", "", p.market), el("td", "", p.holding ? "보유 중" : "현금"), el("td", "", won(p.price)));
+  tr.append(el("td", "l", b.name), el("td", "l", p.market), el("td", "l", p.holding ? "보유 중" : "현금"), el("td", "", won(p.price)));
   pb.append(tr);
 }
 const tb = document.querySelector("#trades tbody");
 for (const t of D.trades) {
   const tr = el("tr");
   const pnl = t.pnl === "" ? "" : (t.pnl >= 0 ? "+" : "") + won(t.pnl);
-  const td = el("td", t.pnl === "" ? "" : t.pnl >= 0 ? "up" : "down", pnl);
-  tr.append(el("td", "", t.ts), el("td", "", t.market), el("td", "", t.side === "BUY" ? "매수" : "매도"), el("td", "", won(t.fill)), td);
+  tr.append(el("td", "l", t.ts), el("td", "l", t.bot), el("td", "l", t.market), el("td", "l", t.side === "BUY" ? "매수" : "매도"),
+            el("td", "", won(t.fill)), el("td", t.pnl === "" ? "" : t.pnl >= 0 ? "up" : "down", pnl));
   tb.append(tr);
 }
 if (!D.trades.length) document.getElementById("empty").textContent = "아직 매매가 없습니다.";
-const css = getComputedStyle(document.documentElement);
+
+const legend = document.getElementById("legend");
 const DOT = D.labels.length < 3 ? 4 : 0;
+const sets = D.bots.map((b, i) => {
+  const item = el("span"); const d = el("span", "dot"); d.style.background = color(i);
+  item.append(d, document.createTextNode(b.name + " 봇")); legend.append(item);
+  return { label: b.name + " 봇", data: b.series, borderColor: color(i), backgroundColor: color(i), borderWidth: 2, pointRadius: DOT, tension: 0.15, spanGaps: true };
+});
+const hi = el("span"); const hd = el("span", "dot"); hd.style.background = css.getPropertyValue("--hold").trim();
+hi.append(hd, document.createTextNode("그냥 들고 있었을 때")); legend.append(hi);
+sets.push({ label: "단순 보유", data: D.hold_series, borderColor: css.getPropertyValue("--hold").trim(), borderWidth: 2, pointRadius: DOT, tension: 0.15, borderDash: [5, 4], spanGaps: true });
 if (window.Chart) new Chart(document.getElementById("chart"), {
   type: "line",
-  data: { labels: D.labels, datasets: [
-    { label: "봇", data: D.equity_series, borderColor: css.getPropertyValue("--bot").trim(), borderWidth: 2, pointRadius: DOT, tension: 0.15 },
-    { label: "단순 보유", data: D.bench_series, borderColor: css.getPropertyValue("--hold").trim(), borderWidth: 2, pointRadius: DOT, tension: 0.15, borderDash: [5, 4] },
-  ]},
+  data: { labels: D.labels, datasets: sets },
   options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
     plugins: { legend: { display: false } },
     scales: { x: { ticks: { maxTicksLimit: 6, color: css.getPropertyValue("--sub").trim() }, grid: { display: false } },
@@ -121,38 +140,49 @@ if (window.Chart) new Chart(document.getElementById("chart"), {
 """
 
 
-def build(data_dir, docs_dir, state, prices, updated):
-    eq = read_csv(os.path.join(data_dir, "equity.csv"))
-    tr = read_csv(os.path.join(data_dir, "trades.csv"))
-    seed = float(state["seed"])
-    equity_series = [round(float(r["equity"]), 2) for r in eq]
-    bench_series = [round(float(r["bench"]), 2) for r in eq]
-    equity = equity_series[-1] if equity_series else seed
-    bench = bench_series[-1] if bench_series else seed
-    sells = [t for t in tr if t["side"] == "SELL"]
+def build(docs_dir, results, updated):
+    """results: run_bot.run_one()이 돌려준 봇별 결과 목록."""
+    per_bot, all_trades, label_set = [], [], set()
+    for r in results:
+        eq = read_csv(os.path.join(r["folder"], "equity.csv"))
+        tr = read_csv(os.path.join(r["folder"], "trades.csv"))
+        seed = float(r["state"]["seed"])
+        by_label = {row["ts_kst"]: row for row in eq}
+        label_set.update(by_label)
+        equity_values = [float(row["equity"]) for row in eq]
+        sells = [t for t in tr if t["side"] == "SELL"]
+        per_bot.append({
+            "name": r["bot"]["name"],
+            "equity": r["equity"], "ret": r["equity"] / seed - 1,
+            "bench": r["bench"], "bench_ret": r["bench"] / seed - 1,
+            "mdd": engine.max_drawdown(equity_values) if equity_values else 0.0,
+            "trade_count": len(tr), "round_trips": len(sells),
+            "wins": sum(1 for t in sells if float(t["pnl_krw"]) > 0),
+            "positions": [{"market": m, "holding": a["qty"] > 0, "price": r["prices"].get(m, 0)}
+                          for m, a in r["state"]["accounts"].items()],
+            "_rows": by_label,
+        })
+        for t in tr:
+            all_trades.append({"sort": t["ts_utc"], "ts": t["ts_kst"][5:16], "bot": r["bot"]["name"],
+                               "market": t["market"], "side": t["side"], "fill": float(t["fill_price"]),
+                               "pnl": "" if t["pnl_krw"] == "" else float(t["pnl_krw"])})
+
+    labels = sorted(label_set)
+    for b in per_bot:
+        rows = b.pop("_rows")
+        b["series"] = [round(float(rows[k]["equity"]), 2) if k in rows else None for k in labels]
+    first_rows = {row["ts_kst"]: row for row in read_csv(os.path.join(results[0]["folder"], "equity.csv"))}
+    hold_series = [round(float(first_rows[k]["bench"]), 2) if k in first_rows else None for k in labels]
+
+    all_trades.sort(key=lambda t: t["sort"], reverse=True)
+    for t in all_trades:
+        del t["sort"]
     payload = {
         "updated": updated,
-        "equity": equity,
-        "ret": equity / seed - 1,
-        "bench": bench,
-        "bench_ret": bench / seed - 1,
-        "mdd": engine.max_drawdown(equity_series) if equity_series else 0.0,
-        "trade_count": len(tr),
-        "round_trips": len(sells),
-        "wins": sum(1 for t in sells if float(t["pnl_krw"]) > 0),
-        "labels": [r["ts_kst"][5:16] for r in eq],
-        "equity_series": equity_series,
-        "bench_series": bench_series,
-        "positions": [
-            {"market": m, "holding": a["qty"] > 0, "price": prices.get(m, 0)}
-            for m, a in state["accounts"].items()
-        ],
-        "trades": [
-            {"ts": t["ts_kst"][5:16], "market": t["market"], "side": t["side"],
-             "fill": float(t["fill_price"]),
-             "pnl": "" if t["pnl_krw"] == "" else float(t["pnl_krw"])}
-            for t in reversed(tr[-30:])
-        ],
+        "bots": per_bot,
+        "labels": [k[5:16] for k in labels],
+        "hold_series": hold_series,
+        "trades": all_trades[:30],
     }
     blob = json.dumps(payload, ensure_ascii=False).replace("</", "<\\/")
     os.makedirs(docs_dir, exist_ok=True)

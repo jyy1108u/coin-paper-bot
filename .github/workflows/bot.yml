@@ -3,7 +3,7 @@ name: paper-bot
 on:
   schedule:
     # 4시간봉이 확정되고 7분 뒤 (UTC 기준). 한국 시간으로 09:07, 13:07, 17:07, 21:07, 01:07, 05:07
-    - cron: "7 0,4,8,12,16,20 * * *"
+    - cron: "7 * * * *"
   workflow_dispatch:
 
 permissions:
