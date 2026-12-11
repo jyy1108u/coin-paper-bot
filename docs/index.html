@@ -40,7 +40,7 @@ th{color:var(--sub);font-weight:600}
 <div class="card">
 <h2>가상 잔고</h2>
 <div class="legend"><span><span class="dot" style="background:var(--bot)"></span>봇</span><span><span class="dot" style="background:var(--hold)"></span>그냥 들고 있었을 때</span></div>
-<canvas id="chart" height="220" role="img" aria-label="봇과 단순 보유의 가상 잔고 추이"></canvas>
+<div style="position:relative;height:260px"><canvas id="chart" role="img" aria-label="봇과 단순 보유의 가상 잔고 추이"></canvas></div>
 </div>
 <div class="card">
 <h2>지금 상태</h2>
@@ -54,7 +54,7 @@ th{color:var(--sub);font-weight:600}
 </main>
 <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js"></script>
 <script>
-const D = {"updated": "2026-12-11 20:34", "equity": 10000.0, "ret": 0.0, "bench": 9990.0, "bench_ret": -0.0010000000000000009, "mdd": 0.0, "trade_count": 0, "round_trips": 0, "wins": 0, "labels": ["12-11 20:34"], "equity_series": [10000.0], "bench_series": [9990.0], "positions": [{"market": "KRW-BTC", "holding": false, "price": 63650000.0}, {"market": "KRW-ETH", "holding": false, "price": 1978000.0}], "trades": []};
+const D = {"updated": "2026-12-11 20:42", "equity": 10000.0, "ret": 0.0, "bench": 9991.98, "bench_ret": -0.0008020000000000804, "mdd": 0.0, "trade_count": 0, "round_trips": 0, "wins": 0, "labels": ["12-11 20:34", "12-11 20:42"], "equity_series": [10000.0, 10000.0], "bench_series": [9990.0, 9991.98], "positions": [{"market": "KRW-BTC", "holding": false, "price": 63643000.0}, {"market": "KRW-ETH", "holding": false, "price": 1979000.0}], "trades": []};
 const won = n => Math.round(n).toLocaleString("ko-KR") + "원";
 const pct = n => (n >= 0 ? "+" : "") + (n * 100).toFixed(2) + "%";
 const el = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text !== undefined) e.textContent = text; return e; };
@@ -87,13 +87,14 @@ for (const t of D.trades) {
 }
 if (!D.trades.length) document.getElementById("empty").textContent = "아직 매매가 없습니다.";
 const css = getComputedStyle(document.documentElement);
+const DOT = D.labels.length < 3 ? 4 : 0;
 if (window.Chart) new Chart(document.getElementById("chart"), {
   type: "line",
   data: { labels: D.labels, datasets: [
-    { label: "봇", data: D.equity_series, borderColor: css.getPropertyValue("--bot").trim(), borderWidth: 2, pointRadius: 0, tension: 0.15 },
-    { label: "단순 보유", data: D.bench_series, borderColor: css.getPropertyValue("--hold").trim(), borderWidth: 2, pointRadius: 0, tension: 0.15, borderDash: [5, 4] },
+    { label: "봇", data: D.equity_series, borderColor: css.getPropertyValue("--bot").trim(), borderWidth: 2, pointRadius: DOT, tension: 0.15 },
+    { label: "단순 보유", data: D.bench_series, borderColor: css.getPropertyValue("--hold").trim(), borderWidth: 2, pointRadius: DOT, tension: 0.15, borderDash: [5, 4] },
   ]},
-  options: { responsive: true, interaction: { mode: "index", intersect: false },
+  options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
     plugins: { legend: { display: false } },
     scales: { x: { ticks: { maxTicksLimit: 6, color: css.getPropertyValue("--sub").trim() }, grid: { display: false } },
               y: { ticks: { color: css.getPropertyValue("--sub").trim() }, grid: { color: css.getPropertyValue("--line").trim() } } } },
