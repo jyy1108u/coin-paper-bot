@@ -1,0 +1,38 @@
+name: paper-bot
+
+on:
+  schedule:
+    # 4시간봉이 확정되고 7분 뒤 (UTC 기준). 한국 시간으로 09:07, 13:07, 17:07, 21:07, 01:07, 05:07
+    - cron: "7 0,4,8,12,16,20 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: paper-bot
+  cancel-in-progress: false
+
+jobs:
+  run:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+      - run: pip install -r requirements.txt
+      - name: Run bot
+        env:
+          DISCORD_WEBHOOK_URL: ${{ secrets.DISCORD_WEBHOOK_URL }}
+          DASHBOARD_URL: ${{ vars.DASHBOARD_URL }}
+        run: python run_bot.py
+      - name: Save records
+        if: always()
+        run: |
+          git config user.name "paper-bot"
+          git config user.email "paper-bot@users.noreply.github.com"
+          git add -A data docs
+          git diff --cached --quiet || git commit -m "bot: $(date -u +%Y-%m-%dT%H:%MZ)"
+          git push
