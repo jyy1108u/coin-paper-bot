@@ -56,7 +56,7 @@ th{color:var(--sub);font-weight:600}
 <div class="card">
 <h2>가상 잔고</h2>
 <div class="legend"><span><span class="dot" style="background:var(--bot)"></span>봇</span><span><span class="dot" style="background:var(--hold)"></span>그냥 들고 있었을 때</span></div>
-<canvas id="chart" height="220" role="img" aria-label="봇과 단순 보유의 가상 잔고 추이"></canvas>
+<div style="position:relative;height:260px"><canvas id="chart" role="img" aria-label="봇과 단순 보유의 가상 잔고 추이"></canvas></div>
 </div>
 <div class="card">
 <h2>지금 상태</h2>
@@ -103,13 +103,14 @@ for (const t of D.trades) {
 }
 if (!D.trades.length) document.getElementById("empty").textContent = "아직 매매가 없습니다.";
 const css = getComputedStyle(document.documentElement);
+const DOT = D.labels.length < 3 ? 4 : 0;
 if (window.Chart) new Chart(document.getElementById("chart"), {
   type: "line",
   data: { labels: D.labels, datasets: [
-    { label: "봇", data: D.equity_series, borderColor: css.getPropertyValue("--bot").trim(), borderWidth: 2, pointRadius: 0, tension: 0.15 },
-    { label: "단순 보유", data: D.bench_series, borderColor: css.getPropertyValue("--hold").trim(), borderWidth: 2, pointRadius: 0, tension: 0.15, borderDash: [5, 4] },
+    { label: "봇", data: D.equity_series, borderColor: css.getPropertyValue("--bot").trim(), borderWidth: 2, pointRadius: DOT, tension: 0.15 },
+    { label: "단순 보유", data: D.bench_series, borderColor: css.getPropertyValue("--hold").trim(), borderWidth: 2, pointRadius: DOT, tension: 0.15, borderDash: [5, 4] },
   ]},
-  options: { responsive: true, interaction: { mode: "index", intersect: false },
+  options: { responsive: true, maintainAspectRatio: false, interaction: { mode: "index", intersect: false },
     plugins: { legend: { display: false } },
     scales: { x: { ticks: { maxTicksLimit: 6, color: css.getPropertyValue("--sub").trim() }, grid: { display: false } },
               y: { ticks: { color: css.getPropertyValue("--sub").trim() }, grid: { color: css.getPropertyValue("--line").trim() } } } },
