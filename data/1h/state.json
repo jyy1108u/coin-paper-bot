@@ -6,14 +6,14 @@
     "KRW-BTC": {
       "cash": 4945.661741214228,
       "qty": 0.0,
-      "last_candle": "2026-12-14T04:00:00+00:00",
+      "last_candle": "2026-12-15T01:00:00+00:00",
       "entry_cash": null
     },
     "KRW-ETH": {
-      "cash": 0.0,
-      "qty": 0.002526556650860205,
-      "last_candle": "2026-12-14T04:00:00+00:00",
-      "entry_cash": 5000.0
+      "cash": 4745.177764595193,
+      "qty": 0.0,
+      "last_candle": "2026-12-15T01:00:00+00:00",
+      "entry_cash": null
     }
   },
   "benchmark": {
@@ -27,5 +27,5 @@
     }
   },
   "last_summary_date": null,
-  "trade_count": 3
+  "trade_count": 4
 }
