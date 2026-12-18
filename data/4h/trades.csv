@@ -1,0 +1,2 @@
+ts_utc,ts_kst,market,side,price,fill_price,qty,fee_krw,pnl_krw,equity_after,signal_candle
+2026-12-18T19:08:55.051054+00:00,2026-12-19 04:08,KRW-ETH,BUY,2035000.0,2036017.5,0.0024545466824327394,2.5,,9995.002498750626,2026-12-18T12:00:00+00:00
