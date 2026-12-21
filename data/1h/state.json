@@ -4,15 +4,15 @@
   "started_at": "2026-12-11T11:53:20.852595+00:00",
   "accounts": {
     "KRW-BTC": {
-      "cash": 0.0,
-      "qty": 7.868087248146831e-05,
-      "last_candle": "2026-12-20T21:00:00+00:00",
-      "entry_cash": 4891.67954387793
+      "cash": 4897.153569328307,
+      "qty": 0.0,
+      "last_candle": "2026-12-21T01:00:00+00:00",
+      "entry_cash": null
     },
     "KRW-ETH": {
       "cash": 0.0,
       "qty": 0.0024702631361301613,
-      "last_candle": "2026-12-20T21:00:00+00:00",
+      "last_candle": "2026-12-21T01:00:00+00:00",
       "entry_cash": 4745.177764595193
     }
   },
@@ -27,5 +27,5 @@
     }
   },
   "last_summary_date": null,
-  "trade_count": 8
+  "trade_count": 9
 }
